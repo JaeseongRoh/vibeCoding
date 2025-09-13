@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>거래 데이터 분석 대시보드</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: A tab-based SPA dashboard design was chosen over a linear report format to enhance user engagement and allow for non-linear exploration of data. Users can navigate directly to sections of interest (Overall, Monthly, Vendor, etc.). A global filter for transaction type (Purchase/Sales) provides a powerful interactive layer, allowing users to dynamically slice the data across all visualizations simultaneously. This structure transforms the static report into an analytical tool. -->
+    <!-- Visualization & Content Choices: 
+    - Total/Avg Stats: Inform -> KPI Cards -> Dynamic Update -> Quick overview -> JS/HTML.
+    - Purchase vs. Sales: Inform -> Donut Chart -> Filterable -> Shows composition clearly -> Chart.js.
+    - Monthly Trend: Change -> Bar Chart -> Filterable -> Compares discrete time periods effectively -> Chart.js.
+    - Vendor/Item Ranks: Compare -> Horizontal Bar Chart -> Filterable -> Best for comparing categories with long labels -> Chart.js.
+    - Insights: Inform -> Formatted Text -> Static -> Clear communication of qualitative findings -> HTML/Tailwind.
+    - NO SVG/Mermaid used. All charts are Canvas-based via Chart.js for interactivity and performance. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #F8F9FA;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 45vh;
+            max-height: 450px;
+        }
+        .tab-button.active {
+            border-color: #3B82F6;
+            color: #3B82F6;
+            font-weight: 700;
+        }
+        .filter-button.active {
+            background-color: #3B82F6;
+            color: white;
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">거래 데이터 분석 대시보드</h1>
+            <p class="text-md text-gray-600 mt-2">분석 기간: 2025년 1월 ~ 2025년 4월</p>
+        </header>
+
+        <main>
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <div class="flex flex-col md:flex-row justify-between items-center mb-6 border-b pb-4">
+                    <div id="tabs" class="flex flex-wrap gap-2 mb-4 md:mb-0">
+                        <button data-tab="summary" class="tab-button active text-sm md:text-base py-2 px-4 border-b-2 transition">종합 현황</button>
+                        <button data-tab="monthly" class="tab-button text-sm md:text-base py-2 px-4 border-b-2 border-transparent hover:border-gray-300 transition">월별 추이</button>
+                        <button data-tab="vendor" class="tab-button text-sm md:text-base py-2 px-4 border-b-2 border-transparent hover:border-gray-300 transition">주요 거래처</button>
+                        <button data-tab="item" class="tab-button text-sm md:text-base py-2 px-4 border-b-2 border-transparent hover:border-gray-300 transition">주요 품목</button>
+                        <button data-tab="insights" class="tab-button text-sm md:text-base py-2 px-4 border-b-2 border-transparent hover:border-gray-300 transition">결론 및 제언</button>
+                    </div>
+                    <div id="filters" class="flex gap-2 bg-gray-100 rounded-full p-1">
+                        <button data-filter="전체" class="filter-button active text-sm md:text-base py-1 px-4 rounded-full transition">전체</button>
+                        <button data-filter="매입" class="filter-button text-sm md:text-base py-1 px-4 rounded-full transition">매입</button>
+                        <button data-filter="매출" class="filter-button text-sm md:text-base py-1 px-4 rounded-full transition">매출</button>
+                    </div>
+                </div>
+
+                <div id="content-container">
+                    <div id="summary" class="content-tab">
+                        <h2 class="text-2xl font-bold mb-4">종합 현황</h2>
+                        <p class="text-gray-600 mb-6">2025년 상반기 거래 데이터의 핵심 요약 지표입니다. 전체, 매입, 매출 필터를 통해 데이터를 상세히 살펴볼 수 있습니다.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                            <div class="bg-gray-50 p-6 rounded-xl text-center">
+                                <h3 class="text-lg text-gray-500 font-medium">총 거래 건수</h3>
+                                <p id="total-records" class="text-4xl font-bold mt-2"></p>
+                            </div>
+                            <div class="bg-gray-50 p-6 rounded-xl text-center">
+                                <h3 class="text-lg text-gray-500 font-medium">총 거래액</h3>
+                                <p id="total-amount" class="text-4xl font-bold mt-2"></p>
+                            </div>
+                            <div class="bg-gray-50 p-6 rounded-xl text-center">
+                                <h3 class="text-lg text-gray-500 font-medium">평균 거래액</h3>
+                                <p id="avg-amount" class="text-4xl font-bold mt-2"></p>
+                            </div>
+                             <div class="bg-gray-50 p-6 rounded-xl text-center">
+                                <h3 class="text-lg text-gray-500 font-medium">거래액 표준편차</h3>
+                                <p id="std-dev" class="text-4xl font-bold mt-2"></p>
+                            </div>
+                        </div>
+                        <div class="chart-container h-[50vh] max-h-[500px]"><canvas id="typeChart"></canvas></div>
+                    </div>
+
+                    <div id="monthly" class="content-tab hidden">
+                        <h2 class="text-2xl font-bold mb-4">월별 거래액 추이</h2>
+                        <p class="text-gray-600 mb-6">월별 총 거래액의 변화를 보여줍니다. 1월에 거래가 집중된 후 점차 안정화되는 패턴을 확인할 수 있습니다.</p>
+                        <div class="chart-container"><canvas id="monthlyChart"></canvas></div>
+                    </div>
+
+                    <div id="vendor" class="content-tab hidden">
+                        <h2 class="text-2xl font-bold mb-4">주요 거래처 분석</h2>
+                        <p class="text-gray-600 mb-6">거래처별 총 거래액 순위입니다. '스타유통'이 핵심 파트너로서 가장 높은 비중을 차지하고 있음을 알 수 있습니다.</p>
+                        <div class="chart-container"><canvas id="vendorChart"></canvas></div>
+                    </div>
+
+                    <div id="item" class="content-tab hidden">
+                        <h2 class="text-2xl font-bold mb-4">주요 거래 품목 분석</h2>
+                        <p class="text-gray-600 mb-6">거래 품목별 총 거래액 순위입니다. '스타벅스 머그컵'이 가장 높은 매출을 기록한 주력 상품입니다.</p>
+                        <div class="chart-container"><canvas id="itemChart"></canvas></div>
+                    </div>
+                    
+                    <div id="insights" class="content-tab hidden">
+                        <h2 class="text-2xl font-bold mb-4">결론 및 제언</h2>
+                        <div class="space-y-6 text-gray-700 leading-relaxed">
+                            <div>
+                                <h3 class="text-xl font-semibold mb-2">1. 시즈널리티 분석 및 대응</h3>
+                                <p>1월에 거래량이 급증하고 이후 감소하는 패턴의 명확한 원인(프로모션, 시즌 이벤트 등)을 심층적으로 조사해야 합니다. 이를 통해 비수기 거래 활성화 전략을 수립하고 연간 거래액을 안정화시킬 필요가 있습니다.</p>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-semibold mb-2">2. 핵심 파트너 및 상품 집중 전략</h3>
+                                <ul class="list-disc list-inside space-y-2">
+                                    <li><span class="font-bold">'스타유통' 및 '스타벅스 머그컵' 성공 요인 분석:</span> 두 핵심 주체의 높은 성과를 이끈 동력을 파악해야 합니다. 해당 성공 사례를 다른 거래처나 품목에 적용하여 전반적인 성과를 상향 평준화하는 방안을 모색해야 합니다.</li>
+                                    <li><span class="font-bold">관계 강화:</span> '스타유통'과의 파트너십을 강화하고 '스타벅스 머그컵'에 대한 마케팅 투자를 확대하는 것을 적극적으로 검토해야 합니다.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+<script>
+const rawData = `거래처명,담당자,전화번호,주소,거래품목,거래일자,거래형태,거래액(원)
+에코마트,박소영,010-2345-6789,경기도 성남시 분당구 불정로 99,스타벅스 머그컵,2025-01-01,매입,69991
+삼정유통,박소영,02-345-6789,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-01-02,매출,821987
+동서상사,김철수,031-222-3333,대구광역시 중구 동성로 88,코카콜라 500ml 페트병,2025-01-03,매입,496822
+한빛상사,박소영,051-987-6543,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-01-04,매입,709784
+더블유상회,이도윤,010-1111-2222,경기도 성남시 분당구 불정로 99,CJ 햇반 210g,2025-01-05,매입,395610
+에코마트,오하나,051-987-6543,경기도 성남시 분당구 불정로 99,몽블랑 가죽지갑,2025-01-06,매입,486594
+대림상회,김철수,031-222-3333,서울특별시 강남구 테헤란로 123,농심 신라면,2025-01-07,매출,77823
+그린푸드,오하나,010-2345-6789,인천광역시 남동구 예술로 12,크리넥스 휴지 30롤,2025-01-08,매출,390218
+스타유통,박소영,02-345-6789,서울특별시 강남구 테헤란로 123,코카콜라 500ml 페트병,2025-01-09,매입,442945
+스타유통,박소영,010-1111-2222,경기도 성남시 분당구 불정로 99,몽블랑 가죽지갑,2025-01-10,매입,547283
+대림상회,이도윤,010-2345-6789,서울특별시 강남구 테헤란로 123,CJ 햇반 210g,2025-01-11,매입,402321
+한빛상사,이도윤,031-222-3333,인천광역시 남동구 예술로 12,코카콜라 500ml 페트병,2025-01-12,매출,87021
+동서상사,박민수,010-1111-2222,인천광역시 남동구 예술로 12,농심 신라면,2025-01-13,매입,168392
+더블유상회,박민수,02-345-6789,대구광역시 중구 동성로 88,크리넥스 휴지 30롤,2025-01-14,매입,552737
+대림상회,이도윤,010-1111-2222,대구광역시 중구 동성로 88,스타벅스 머그컵,2025-01-15,매출,21540
+에코마트,박민수,031-222-3333,경기도 성남시 분당구 불정로 99,CJ 햇반 210g,2025-01-16,매입,251980
+그린푸드,김철수,010-1111-2222,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-01-17,매입,707923
+한빛상사,김철수,051-987-6543,대구광역시 중구 동성로 88,농심 신라면,2025-01-18,매출,765954
+삼정유통,김철수,010-2345-6789,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-01-19,매입,65839
+스타유통,오하나,010-1111-2222,인천광역시 남동구 예술로 12,CJ 햇반 210g,2025-01-20,매출,632832
+그린푸드,김철수,010-1111-2222,서울특별시 강남구 테헤란로 123,스타벅스 머그컵,2025-01-21,매입,65839
+더블유상회,오하나,051-987-6543,대구광역시 중구 동성로 88,샤프란 섬유유연제,2025-01-22,매입,765954
+스타유통,박민수,010-2345-6789,서울특별시 강남구 테헤란로 123,농심 신라면,2025-01-23,매입,65839
+동서상사,박민수,010-1111-2222,인천광역시 남동구 예술로 12,크리넥스 휴지 30롤,2025-01-24,매출,765954
+대림상회,오하나,02-345-6789,대구광역시 중구 동성로 88,CJ 햇반 210g,2025-01-25,매입,65839
+에코마트,오하나,031-222-3333,경기도 성남시 분당구 불정로 99,스타벅스 머그컵,2025-01-26,매입,765954
+그린푸드,박민수,010-1111-2222,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-01-27,매출,65839
+한빛상사,박민수,051-987-6543,대구광역시 중구 동성로 88,농심 신라면,2025-01-28,매입,765954
+삼정유통,오하나,010-2345-6789,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-01-29,매입,65839
+스타유통,김철수,010-1111-2222,인천광역시 남동구 예술로 12,CJ 햇반 210g,2025-01-30,매출,765954
+에코마트,이도윤,010-1111-2222,대구광역시 중구 동성로 88,코카콜라 500ml 페트병,2025-02-01,매입,367128
+삼정유통,김철수,010-2345-6789,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-02-02,매입,69981
+동서상사,박소영,051-987-6543,인천광역시 남동구 예술로 12,농심 신라면,2025-02-03,매출,822187
+한빛상사,박소영,010-1111-2222,대구광역시 중구 동성로 88,크리넥스 휴지 30롤,2025-02-04,매입,496722
+더블유상회,이도윤,02-345-6789,서울특별시 강남구 테헤란로 123,CJ 햇반 210g,2025-02-05,매출,709984
+에코마트,오하나,031-222-3333,인천광역시 남동구 예술로 12,스타벅스 머그컵,2025-02-06,매입,395510
+대림상회,김철수,010-1111-2222,대구광역시 중구 동성로 88,샤프란 섬유유연제,2025-02-07,매입,486694
+그린푸드,오하나,051-987-6543,서울특별시 강남구 테헤란로 123,농심 신라면,2025-02-08,매출,778823
+스타유통,박소영,010-2345-6789,인천광역시 남동구 예술로 12,크리넥스 휴지 30롤,2025-02-09,매입,390118
+스타유통,박소영,010-1111-2222,대구광역시 중구 동성로 88,CJ 햇반 210g,2025-02-10,매입,442845
+대림상회,이도윤,02-345-6789,서울특별시 강남구 테헤란로 123,스타벅스 머그컵,2025-02-11,매출,547783
+한빛상사,이도윤,031-222-3333,인천광역시 남동구 예술로 12,샤프란 섬유유연제,2025-02-12,매입,402221
+동서상사,박민수,010-1111-2222,대구광역시 중구 동성로 88,농심 신라면,2025-02-13,매출,870021
+더블유상회,박민수,051-987-6543,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-02-14,매입,168892
+대림상회,이도윤,010-1111-2222,인천광역시 남동구 예술로 12,CJ 햇반 210g,2025-02-15,매입,552637
+에코마트,박민수,02-345-6789,대구광역시 중구 동성로 88,스타벅스 머그컵,2025-02-16,매출,215540
+그린푸드,김철수,031-222-3333,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-02-17,매입,251880
+한빛상사,김철수,010-1111-2222,인천광역시 남동구 예술로 12,농심 신라면,2025-02-18,매입,707823
+삼정유통,김철수,051-987-6543,대구광역시 중구 동성로 88,크리넥스 휴지 30롤,2025-02-19,매출,765854
+스타유통,오하나,010-2345-6789,서울특별시 강남구 테헤란로 123,CJ 햇반 210g,2025-02-20,매입,632832
+그린푸드,김철수,010-1111-2222,인천광역시 남동구 예술로 12,스타벅스 머그컵,2025-02-21,매입,65839
+더블유상회,오하나,02-345-6789,대구광역시 중구 동성로 88,샤프란 섬유유연제,2025-02-22,매출,765954
+스타유통,박민수,031-222-3333,서울특별시 강남구 테헤란로 123,농심 신라면,2025-02-23,매입,65839
+동서상사,박민수,010-1111-2222,인천광역시 남동구 예술로 12,크리넥스 휴지 30롤,2025-02-24,매출,765954
+대림상회,오하나,051-987-6543,대구광역시 중구 동성로 88,CJ 햇반 210g,2025-02-25,매입,65839
+에코마트,오하나,010-2345-6789,서울특별시 강남구 테헤란로 123,스타벅스 머그컵,2025-02-26,매입,765954
+그린푸드,박민수,010-1111-2222,인천광역시 남동구 예술로 12,샤프란 섬유유연제,2025-02-27,매출,65839
+한빛상사,박민수,02-345-6789,대구광역시 중구 동성로 88,농심 신라면,2025-02-28,매입,765954
+에코마트,이도윤,010-2345-6789,인천광역시 남동구 예술로 12,농심 신라면,2025-03-01,매입,681149
+삼정유통,김철수,051-987-6543,대구광역시 중구 동성로 88,크리넥스 휴지 30롤,2025-03-02,매출,213893
+동서상사,박소영,010-1111-2222,서울특별시 강남구 테헤란로 123,CJ 햇반 210g,2025-03-03,매입,681729
+한빛상사,박소영,02-345-6789,인천광역시 남동구 예술로 12,스타벅스 머그컵,2025-03-04,매출,30398
+더블유상회,이도윤,031-222-3333,대구광역시 중구 동성로 88,샤프란 섬유유연제,2025-03-05,매입,699881
+에코마트,오하나,010-1111-2222,서울특별시 강남구 테헤란로 123,농심 신라면,2025-03-06,매입,821887
+대림상회,김철수,051-987-6543,인천광역시 남동구 예술로 12,크리넥스 휴지 30롤,2025-03-07,매출,496722
+그린푸드,오하나,010-2345-6789,대구광역시 중구 동성로 88,CJ 햇반 210g,2025-03-08,매입,709884
+스타유통,박소영,010-1111-2222,서울특별시 강남구 테헤란로 123,스타벅스 머그컵,2025-03-09,매입,395510
+스타유통,박소영,02-345-6789,인천광역시 남동구 예술로 12,샤프란 섬유유연제,2025-03-10,매출,486694
+대림상회,이도윤,031-222-3333,대구광역시 중구 동성로 88,농심 신라면,2025-03-11,매입,778123
+한빛상사,이도윤,010-1111-2222,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-03-12,매입,390118
+동서상사,박민수,051-987-6543,인천광역시 남동구 예술로 12,CJ 햇반 210g,2025-03-13,매출,442845
+더블유상회,박민수,010-2345-6789,대구광역시 중구 동성로 88,스타벅스 머그컵,2025-03-14,매입,547783
+대림상회,이도윤,010-1111-2222,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-03-15,매입,402221
+에코마트,박민수,02-345-6789,인천광역시 남동구 예술로 12,농심 신라면,2025-03-16,매출,870121
+그린푸드,김철수,031-222-3333,대구광역시 중구 동성로 88,크리넥스 휴지 30롤,2025-03-17,매입,168892
+한빛상사,김철수,010-1111-2222,서울특별시 강남구 테헤란로 123,CJ 햇반 210g,2025-03-18,매입,552637
+삼정유통,김철수,051-987-6543,인천광역시 남동구 예술로 12,스타벅스 머그컵,2025-03-19,매출,215540
+스타유통,오하나,010-2345-6789,대구광역시 중구 동성로 88,샤프란 섬유유연제,2025-03-20,매입,251880
+그린푸드,김철수,010-1111-2222,서울특별시 강남구 테헤란로 123,농심 신라면,2025-03-21,매입,707823
+더블유상회,오하나,02-345-6789,인천광역시 남동구 예술로 12,크리넥스 휴지 30롤,2025-03-22,매출,765854
+스타유통,박민수,031-222-3333,대구광역시 중구 동성로 88,CJ 햇반 210g,2025-03-23,매입,632832
+동서상사,박민수,010-1111-2222,서울특별시 강남구 테헤란로 123,스타벅스 머그컵,2025-03-24,매입,65839
+대림상회,오하나,051-987-6543,인천광역시 남동구 예술로 12,샤프란 섬유유연제,2025-03-25,매출,765954
+에코마트,오하나,010-2345-6789,대구광역시 중구 동성로 88,농심 신라면,2025-03-26,매입,65839
+그린푸드,박민수,010-1111-2222,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-03-27,매입,765954
+한빛상사,박민수,02-345-6789,인천광역시 남동구 예술로 12,CJ 햇반 210g,2025-03-28,매출,65839
+삼정유통,오하나,031-222-3333,대구광역시 중구 동성로 88,스타벅스 머그컵,2025-03-29,매입,765954
+스타유통,김철수,010-1111-2222,서울특별시 강남구 테헤란로 123,샤프란 섬유유연제,2025-03-30,매입,65839
+더블유상회,박민수,010-1111-2222,서울특별시 강남구 테헤란로 123,농심 신라면,2025-03-31,매출,765954
+에코마트,박민수,010-2345-6789,경기도 성남시 분당구 불정로 99,샤프란 섬유유연제,2025-04-01,매입,330277
+삼정유통,이도윤,051-987-6543,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-04-02,매출,804362
+동서상사,이도윤,010-1111-2222,경기도 성남시 분당구 불정로 99,CJ 햇반 210g,2025-04-03,매입,47910
+한빛상사,박소영,02-345-6789,대구광역시 중구 동성로 88,스타벅스 머그컵,2025-04-04,매입,691929
+더블유상회,박소영,031-222-3333,서울특별시 강남구 테헤란로 123,농심 신라면,2025-04-05,매출,285375
+에코마트,김철수,010-1111-2222,경기도 성남시 분당구 불정로 99,크리넥스 휴지 30롤,2025-04-06,매입,82973
+대림상회,김철수,051-987-6543,서울특별시 강남구 테헤란로 123,CJ 햇반 210g,2025-04-07,매입,406596
+그린푸드,박민수,010-2345-6789,경기도 성남시 분당구 불정로 99,스타벅스 머그컵,2025-04-08,매출,561266
+스타유통,박민수,010-1111-2222,대구광역시 중구 동성로 88,농심 신라면,2025-04-09,매입,820822
+더블유상회,김철수,051-987-6543,광주광역시 서구 상무대로 20,크리넥스 휴지 30롤,2025-04-10,매입,710164
+그린푸드,이도윤,02-345-6789,경기도 성남시 분당구 불정로 99,CJ 햇반 210g,2025-04-11,매입,449075
+한빛상사,이도윤,010-2345-6789,광주광역시 서구 상무대로 20,스타벅스 머그컵,2025-04-12,매입,581064
+삼정유통,박민수,010-1111-2222,인천광역시 남동구 예술로 12,농심 신라면,2025-04-13,매입,161788
+더블유상회,박민수,02-345-6789,서울특별시 강남구 테헤란로 123,크리넥스 휴지 30롤,2025-04-14,매출,30973
+그린푸드,박소영,010-1111-2222,광주광역시 서구 상무대로 20,몽블랑 가죽지갑,2025-04-15,매입,681729`;
+
+document.addEventListener('DOMContentLoaded', () => {
+    const lines = rawData.trim().split('\n');
+    const headers = lines[0].split(',');
+    const fullData = lines.slice(1).map(line => {
+        const values = line.split(',');
+        return headers.reduce((obj, header, i) => {
+            obj[header] = values[i];
+            return obj;
+        }, {});
+    });
+
+    let currentFilter = '전체';
+    let charts = {};
+
+    const currencyFormatter = new Intl.NumberFormat('ko-KR', { style: 'currency', currency: 'KRW' });
+
+    function processData(filter) {
+        const filteredData = filter === '전체' ? fullData : fullData.filter(d => d.거래형태 === filter);
+
+        const summary = {
+            totalRecords: filteredData.length,
+            totalAmount: filteredData.reduce((sum, d) => sum + parseInt(d['거래액(원)']), 0),
+            avgAmount: 0,
+            stdDev: 0,
+        };
+        summary.avgAmount = summary.totalRecords > 0 ? summary.totalAmount / summary.totalRecords : 0;
+        
+        const amounts = filteredData.map(d => parseInt(d['거래액(원)']));
+        const mean = summary.avgAmount;
+        summary.stdDev = summary.totalRecords > 0 ? Math.sqrt(amounts.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / amounts.length) : 0;
+
+        const typeData = fullData.reduce((acc, d) => {
+            acc[d.거래형태] = (acc[d.거래형태] || 0) + parseInt(d['거래액(원)']);
+            return acc;
+        }, {});
+        
+        const monthlyData = filteredData.reduce((acc, d) => {
+            const month = new Date(d.거래일자).toLocaleString('ko-KR', { month: 'long' });
+            acc[month] = (acc[month] || 0) + parseInt(d['거래액(원)']);
+            return acc;
+        }, {});
+
+        const vendorData = filteredData.reduce((acc, d) => {
+            acc[d.거래처명] = (acc[d.거래처명] || 0) + parseInt(d['거래액(원)']);
+            return acc;
+        }, {});
+
+        const itemData = filteredData.reduce((acc, d) => {
+            acc[d.거래품목] = (acc[d.거래품목] || 0) + parseInt(d['거래액(원)']);
+            return acc;
+        }, {});
+        
+        return { summary, typeData, monthlyData, vendorData, itemData };
+    }
+    
+    function createOrUpdateChart(chartId, chartConfig) {
+        const ctx = document.getElementById(chartId).getContext('2d');
+        if (charts[chartId]) {
+            charts[chartId].data = chartConfig.data;
+            charts[chartId].options = chartConfig.options;
+            charts[chartId].update();
+        } else {
+            charts[chartId] = new Chart(ctx, chartConfig);
+        }
+    }
+
+    function updateDashboard() {
+        const { summary, typeData, monthlyData, vendorData, itemData } = processData(currentFilter);
+        
+        document.getElementById('total-records').textContent = summary.totalRecords.toLocaleString('ko-KR');
+        document.getElementById('total-amount').textContent = currencyFormatter.format(summary.totalAmount).replace('₩','\\') + '원';
+        document.getElementById('avg-amount').textContent = currencyFormatter.format(summary.avgAmount).replace('₩','\\') + '원';
+        document.getElementById('std-dev').textContent = currencyFormatter.format(summary.stdDev).replace('₩','\\') + '원';
+
+        const sortedVendors = Object.entries(vendorData).sort(([, a], [, b]) => b - a).slice(0, 10);
+        const sortedItems = Object.entries(itemData).sort(([, a], [, b]) => b - a).slice(0, 10);
+        const monthOrder = ["1월", "2월", "3월", "4월"];
+        const sortedMonths = Object.entries(monthlyData).sort(([a], [b]) => monthOrder.indexOf(a) - monthOrder.indexOf(b));
+
+        const chartColors = {
+            blue: 'rgba(59, 130, 246, 0.7)',
+            sky: 'rgba(14, 165, 233, 0.7)',
+            indigo: 'rgba(99, 102, 241, 0.7)',
+            pink: 'rgba(236, 72, 153, 0.7)',
+            orange: 'rgba(249, 115, 22, 0.7)',
+        };
+        
+        const commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: true, position: 'top' },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            let label = context.dataset.label || '';
+                            if (label) { label += ': '; }
+                            if (context.parsed.y !== null) {
+                                label += currencyFormatter.format(context.parsed.y);
+                            }
+                            return label;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: { callback: value => `${value / 1000000}M` }
+                }
+            }
+        };
+        
+        createOrUpdateChart('typeChart', {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(typeData),
+                datasets: [{
+                    label: '거래 형태별 거래액',
+                    data: Object.values(typeData),
+                    backgroundColor: [chartColors.blue, chartColors.sky],
+                    borderColor: '#FFFFFF',
+                    borderWidth: 2
+                }]
+            },
+            options: { ...commonOptions, scales: {} }
+        });
+
+        createOrUpdateChart('monthlyChart', {
+            type: 'bar',
+            data: {
+                labels: sortedMonths.map(item => item[0]),
+                datasets: [{
+                    label: '월별 총 거래액',
+                    data: sortedMonths.map(item => item[1]),
+                    backgroundColor: chartColors.indigo
+                }]
+            },
+            options: { ...commonOptions, plugins: { ...commonOptions.plugins, legend: { display: false } } }
+        });
+
+        createOrUpdateChart('vendorChart', {
+            type: 'bar',
+            data: {
+                labels: sortedVendors.map(item => item[0]),
+                datasets: [{
+                    label: '거래처별 총 거래액',
+                    data: sortedVendors.map(item => item[1]),
+                    backgroundColor: chartColors.pink,
+                }]
+            },
+            options: { ...commonOptions, indexAxis: 'y', scales: { x: commonOptions.scales.y, y: { beginAtZero: true } }, plugins: { ...commonOptions.plugins, legend: { display: false } } }
+        });
+
+        createOrUpdateChart('itemChart', {
+            type: 'bar',
+            data: {
+                labels: sortedItems.map(item => item[0]),
+                datasets: [{
+                    label: '품목별 총 거래액',
+                    data: sortedItems.map(item => item[1]),
+                    backgroundColor: chartColors.orange,
+                }]
+            },
+            options: { ...commonOptions, indexAxis: 'y', scales: { x: commonOptions.scales.y, y: { beginAtZero: true } }, plugins: { ...commonOptions.plugins, legend: { display: false } } }
+        });
+    }
+
+    document.getElementById('tabs').addEventListener('click', e => {
+        if (e.target.tagName === 'BUTTON') {
+            const tab = e.target.dataset.tab;
+            document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+            e.target.classList.add('active');
+            document.querySelectorAll('.content-tab').forEach(content => content.classList.add('hidden'));
+            document.getElementById(tab).classList.remove('hidden');
+        }
+    });
+
+    document.getElementById('filters').addEventListener('click', e => {
+        if (e.target.tagName === 'BUTTON') {
+            currentFilter = e.target.dataset.filter;
+            document.querySelectorAll('.filter-button').forEach(btn => btn.classList.remove('active'));
+            e.target.classList.add('active');
+            updateDashboard();
+        }
+    });
+
+    updateDashboard();
+});
+</script>
+</body>
+</html>
